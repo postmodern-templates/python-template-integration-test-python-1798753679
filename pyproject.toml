@@ -1,0 +1,75 @@
+[project]
+name = "python-template-integration-test-python-1798753679"
+version = "0.0.0"
+description = "Integration Test - NOT FOR PUBLIC USE, safe to delete"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Nate Scherer" }]
+# The 3.X entries list the Python versions PR Validation tests. Monthly Maintenance opens
+# a PR when python.org starts or stops maintaining one, which also keeps requires-python's
+# lower bound at the oldest; see scripts/python_versions.py. A Free Threading entry also
+# tests each free-threaded build; see docs/maintaining/development.md.
+classifiers = [
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Programming Language :: Python :: Free Threading :: 2 - Beta",
+]
+dependencies = ["cyclopts>=5"]
+
+# PyPI lists these in the project's sidebar, with an icon for each well-known label
+# (PEP 753).
+[project.urls]
+Changelog = "https://github.com/postmodern-templates/python-template-integration-test-python-1798753679/blob/main/CHANGELOG.md"
+Documentation = "https://postmodern-templates.github.io/python-template-integration-test-python-1798753679/latest/"
+Homepage = "https://postmodern-templates.github.io/python-template-integration-test-python-1798753679/"
+Issues = "https://github.com/postmodern-templates/python-template-integration-test-python-1798753679/issues"
+Source = "https://github.com/postmodern-templates/python-template-integration-test-python-1798753679"
+
+# The command `pip install` puts on PATH.
+[project.scripts]
+python-template-integration-test-python-1798753679 = "python_template_integration_test_python_1798753679.cli:app"
+
+[dependency-groups]
+# pytest-github-actions-annotate-failures marks each failing test on the PR's diff in
+# GitHub Actions, and does nothing elsewhere.
+dev = [
+  "pytest==9.2.0",
+  "pytest-github-actions-annotate-failures==0.4.3",
+  "ty==1.5.0",
+]
+
+[build-system]
+requires = ["uv_build==0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest]
+# -ra summarizes every test that didn't pass.
+addopts = ["-ra"]
+cache_dir = ".cache/pytest"
+# A warning fails its test, so a deprecation surfaces when it first appears, not when the
+# API is removed. To allow one you can't fix yet, add an entry after "error", since the
+# last match wins, such as "ignore:<message start>:DeprecationWarning:<module>".
+filterwarnings = ["error"]
+minversion = "9.0"
+# Fails on an unknown config key or marker, and on an xfail test that passes.
+strict = true
+testpaths = ["tests"]
+
+[tool.ty.src]
+# scripts/ holds the parent template's tooling, which it checks itself.
+include = ["src", "tests"]
+
+[tool.uv]
+# Resolves only releases at least 7 days old, the same wait Renovate applies, so a
+# malicious release is usually caught and pulled before `uv add` or `uv lock` picks it up.
+# uv.lock records the window, not a date, so it doesn't go stale. To take a newer release,
+# such as a vulnerability fix, add `exclude-newer-package = { <package> = "<today>" }`.
+exclude-newer = "7 days"
+# The first uv that reads a relative exclude-newer.
+required-version = ">=0.9.17"

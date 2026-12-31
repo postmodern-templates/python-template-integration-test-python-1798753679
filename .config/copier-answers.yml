@@ -1,0 +1,29 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: d0f91a9
+_src_path: https://github.com/postmodern-templates/python-template
+agent_instructions: true
+api_docs: true
+author_name: Nate Scherer
+cli: true
+code_coverage: false
+copyright_year: '2026'
+developer_platform: GitHub
+free_threading_support: 2 - Beta
+github_org: postmodern-templates
+github_username: natescherer
+license: MIT
+lifecycle: Pre-Alpha
+package_name: python-template-integration-test-python-1798753679
+project_description: Integration Test - NOT FOR PUBLIC USE, safe to delete
+project_initialized: true
+project_name: Integration Test
+project_type: Standard
+project_visibility: Public
+publish_to_pypi: false
+releases: true
+renovate_parent_dependencies: false
+repo_name: python-template-integration-test-python-1798753679
+repo_setup_actions: Create Repo
+secrets_store: Platform Secrets
+template_update_alerts: true
+zensical_target: GitHub Pages

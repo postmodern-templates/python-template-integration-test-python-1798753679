@@ -1,0 +1,163 @@
+min_version = "2026.12.15"
+
+[settings]
+# mise.lock records each tool's version and, per platform, its download URL and
+# checksum, so every install gets the same files; mise.ci.lock does the same for
+# mise.ci.toml, and .mise/locks/ holds Python and npm tools' dependency graphs. CI
+# installs from them with --locked, which fails on a pin they lack. `mise install`
+# relocks mise.toml's tools after a pin changes; `mise run lock` relocks everything.
+lockfile = true
+# CI runs linux-x64; the rest cover workstations. `mise lock` also adds the platform
+# it runs on. min_version covers committed's linux-arm64 build, which mise's aqua
+# registry lists from 2026.12.15.
+lockfile_platforms = ["linux-arm64", "linux-x64", "macos-arm64", "windows-x64"]
+
+[hooks]
+postinstall = [
+  "{% set is_in_ci = get_env(name='CI', default='') %}{% if is_in_ci %}echo 'Not setting up git hooks as mise is running in CI!'{% else %}prek install -f -c .config/prek.toml{% endif %}",
+]
+
+[env]
+# Keep tool caches under .cache/ instead of the repo root.
+PYTHONPYCACHEPREFIX = ".cache/pycache"
+RUMDL_CACHE_DIR = ".cache/rumdl"
+RUFF_CACHE_DIR = ".cache/ruff"
+# uv runs the project on mise's Python pin, the same locally and in CI, instead of a
+# Python it manages itself.
+UV_NO_MANAGED_PYTHON = "true"
+
+[tasks.copier-update]
+# Runs the newest Copier against the parent template's newest release, or, with
+# --within-major or on a release/<major>.x branch, against the newest release in the
+# parent's current major; see the script's docstring. Other arguments, such as
+# --vcs-ref=<tag>, pass through to `copier update`.
+run = "python scripts/copier_update.py"
+
+[tasks.lock]
+# Relocks mise.lock and mise.ci.lock after a pin changes. MISE_ENV=ci loads
+# mise.ci.toml on top of mise.toml, so one `mise lock` covers both files.
+env = { MISE_ENV = "ci" }
+run = "mise lock"
+
+[tasks.set-lifecycle]
+# Asks only the `lifecycle` question again (--ask overrides --skip-answered for it,
+# with the current value preselected), and --vcs-ref=:current: keeps the installed
+# template version, so no template update comes with it. _min_copier_version covers
+# both flags.
+run = "copier update --answers-file .config/copier-answers.yml --skip-answered --trust --vcs-ref=:current: --ask lifecycle"
+
+[tasks.start-release-line]
+# Starts a maintenance line, release/<major>.x, at that major's newest release, as in
+# `mise run start-release-line 1`. `usage` passes the major to the script as the
+# usage_major environment variable.
+usage = 'arg "<major>" help="The major version to maintain, such as 1"'
+run = "python scripts/start_release_line.py"
+
+[tasks.docs-server]
+run = "zensical serve"
+
+[tasks.provision-secrets]
+# Opt-in, and separate from _tasks on purpose; see
+# https://postmodern-templates.github.io/python-template-integration-test-python-1798753679/latest/secret-management/platform-secrets/. `raw` hands
+# the terminal to gh and az, so each CLI's own masked prompt reads the value directly;
+# it never appears in a command-line argument, mise's logs, or a script.
+raw = true
+run = [
+  "gh secret set APPRISE_URL",
+]
+
+[tasks.renovate-lookup]
+# Runs every Renovate manager over the working tree without pushing or opening
+# anything; the debug log's "packageFiles with updates" entry lists what each one
+# detected. Its tools are task-scoped, so they only install when this task runs.
+# LOG_LEVEL defaults to debug for that entry; Monthly Maintenance's abandoned
+# dependencies check sets it lower and adds RENOVATE_REPORT_* to write a report.
+env = { LOG_LEVEL = "{{ get_env(name='LOG_LEVEL', default='debug') }}", RENOVATE_PLATFORM = "local", RENOVATE_DRY_RUN = "lookup" }
+run = "renovate"
+
+[tasks.renovate-lookup.tools]
+node = "26.15.0"
+
+[tasks.renovate-lookup.tools."npm:renovate"]
+version = "45.32.5"
+# @yarnpkg/libzip@3.2.2 (a renovate transitive dependency) lost the provenance
+# attestation 3.2.0 had, so mise's trust policy refuses it; remove once
+# https://github.com/yarnpkg/berry/issues/7182 is fixed.
+trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"]
+
+[tasks.sync-repo-settings]
+# Applies .github/settings.yml to the repo with gh-infra, showing the changes and
+# asking before it makes them; `mise x -- gh-infra plan .github/settings.yml` only shows
+# them. Needs admin access to the repo through `gh auth login`. `raw` hands the
+# terminal to gh-infra for its prompt.
+raw = true
+run = "gh-infra apply .github/settings.yml"
+
+[tasks.test]
+run = "uv run --locked pytest"
+
+[tasks.test-all]
+# Runs the tests on every Python version pyproject.toml's classifiers list, as PR
+# Validation does, downloading each one through uv.
+run = "python scripts/python_versions.py --test"
+
+[tasks.test-dist]
+# Builds the sdist and wheel into dist/, then runs the tests against the installed
+# wheel and each command it installs, as the publish workflows do before they upload.
+run = "python scripts/check_dist.py"
+
+[tasks.test-free-threaded]
+# With a Free Threading classifier in pyproject.toml, runs the tests on the free-threaded
+# build of each listed version from 3.14 up, with the GIL kept off, as PR Validation does.
+run = "python scripts/python_versions.py --test --free-threaded"
+
+[tasks.test-lowest]
+# Runs the tests on the oldest listed Python with each direct dependency at the lowest
+# version pyproject.toml allows, as PR Validation does, leaving uv.lock alone.
+run = "python scripts/python_versions.py --test --lowest-direct"
+
+[tasks.type-check]
+run = "uv run --locked ty check"
+
+[tools]
+# Backends
+# Runs the Python tools below and the scripts in tasks. Each uv call passes
+# --python-preference only-system, so uv uses this pin instead of a Python it manages
+# itself; the flag is per call, not [env], so this project's own uv commands still
+# follow its .python-version.
+python = "3.15.3"
+uv = "0.13.15" # Used by pipx tools
+# Tools
+"aqua:jdx/arbitre" = "3.2.0"
+"aqua:cli/cli" = "2.107.0"
+"github:babarot/gh-infra" = "0.26.0"
+"github:knope-dev/knope" = "knope/v0.24.0"
+"aqua:betterleaks/betterleaks" = "2.0.3"
+"aqua:crate-ci/typos" = "1.53.0"
+"aqua:j178/prek" = "0.6.1"
+"aqua:owenlamont/ryl" = "0.30.0"
+"aqua:tombi-toml/tombi" = "1.11.4"
+committed = "1.1.12"
+lychee = "0.24.2"
+ruff = "0.17.7"
+rumdl = "0.3.11"
+shellcheck = "0.12.0"
+
+[tools."pipx:copier"]
+version = "9.19.1"
+with = ["jinja2-shell-extension==2.1.1"]
+
+[tools."pipx:zensical"]
+version = "0.1.5"
+# mkdocstrings-python renders reference/api.md from the package's docstrings; Zensical
+# loads it as a plugin, so it shares Zensical's environment.
+with = ["mkdocstrings-python==2.0.12"]
+
+# mike, the Zensical-compatible fork, installs only from git, so its lock records a
+# version and no dependency graph. It builds by running the zensical command above,
+# which keeps zensical's own graph locked, and imports zensical only to read
+# zensical.toml; Renovate updates both zensical pins together. Drop this tool once
+# Zensical ships built-in versioning: https://github.com/zensical/backlog/issues/45
+[tools."pipx:git+https://github.com/squidfunk/mike.git"]
+version = "2.2.0+zensical-0.1.0"
+with = ["zensical==0.1.5"]

@@ -1,0 +1,220 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "abandonments:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "schedule": [
+    "* * 1 * *"
+  ],
+  "prConcurrentLimit": 0,
+  "prHourlyLimit": 0,
+  "rebaseWhen": "conflicted",
+  "gitIgnoredAuthors": [
+    "41898282+github-actions[bot]@users.noreply.github.com"
+  ],
+  "minimumReleaseAge": "7 days",
+  "osvVulnerabilityAlerts": true,
+  "dependencyDashboard": {
+    "pinned": true,
+    "osvVulnerabilitySummary": "unresolved"
+  },
+  "commitMessageExtra": "to {{#if isPinDigest}}{{{newDigestShort}}}{{else}}{{#if isSingleVersion}}{{prettyNewVersion}}{{else}}{{#if newValue}}{{{newValue}}}{{else}}{{{newDigestShort}}}{{/if}}{{/if}}{{/if}}",
+  "commitBody": "{{#if (or (equals groupName 'linters') (equals groupName 'test dependencies'))}}{{#each upgrades}}Dependency-Update: update {{{replace '^[a-z]+:' '' depName}}} to {{{prettyNewVersion}}}\n{{/each}}{{else if (equals groupName 'GitHub Actions')}}Dependency-Update: update GitHub Actions ({{#each (distinct (lookupArray upgrades 'depName'))}}{{#unless @first}}, {{/unless}}{{{this}}}{{/each}}){{else}}Dependency-Update: {{{replace '^[^:]*: ' '' commitMessage}}}{{/if}}",
+  "prFooter": "{{#if (or (equals groupName 'linters') (equals groupName 'test dependencies'))}}{{#each upgrades}}Dependency-Update: update {{{replace '^[a-z]+:' '' depName}}} to {{{prettyNewVersion}}}\n{{/each}}{{else if (equals groupName 'GitHub Actions')}}Dependency-Update: update GitHub Actions ({{#each (distinct (lookupArray upgrades 'depName'))}}{{#unless @first}}, {{/unless}}{{{this}}}{{/each}}){{else}}Dependency-Update: {{{replace '^[^:]*: ' '' prTitle}}}{{/if}}",
+  "copier": {
+    "description": "Copier template updates come through `mise run copier-update`, prompted by the Monthly Maintenance workflow or pipeline's Copier Update Check job",
+    "enabled": false
+  },
+  "packageRules": [
+    {
+      "description": "Leave dependencies inherited from the parent template to its updates (the renovate_parent_dependencies answer)",
+      "matchFileNames": [
+        "mise.toml",
+        "mise.*.toml",
+        ".github/workflows/**",
+        ".github/actions/**",
+        "copier.yml",
+        "template/**"
+      ],
+      "matchPackageNames": [
+        "actions/cache",
+        "actions/checkout",
+        "actions/configure-pages",
+        "actions/deploy-pages",
+        "actions/download-artifact",
+        "actions/upload-artifact",
+        "actions/upload-pages-artifact",
+        "aqua:betterleaks/betterleaks",
+        "aqua:cli/cli",
+        "aqua:crate-ci/typos",
+        "aqua:j178/prek",
+        "aqua:jdx/arbitre",
+        "aqua:owenlamont/ryl",
+        "aqua:tombi-toml/tombi",
+        "astral-sh/ruff",
+        "astral-sh/uv",
+        "azure/login",
+        "AzureKeyVault",
+        "babarot/gh-infra",
+        "betterleaks/betterleaks",
+        "Cache",
+        "cli/cli",
+        "codecov/codecov-action",
+        "committed",
+        "copier",
+        "crate-ci/committed",
+        "crate-ci/typos",
+        "github:babarot/gh-infra",
+        "github:knope-dev/knope",
+        "github:unraid/apprise-go",
+        "j178/prek",
+        "jdx/arbitre",
+        "jdx/mise",
+        "jdx/mise-action",
+        "jinja2",
+        "jinja2-ansible-filters",
+        "jinja2-shell-extension",
+        "JoshuaKGoldberg/all-contributors-auto-action",
+        "jq",
+        "jqlang/jq",
+        "knope-dev/knope",
+        "koalaman/shellcheck",
+        "lychee",
+        "lycheeverse/lychee",
+        "mkdocstrings-python",
+        "natescherer/copier-action",
+        "node",
+        "npm:renovate",
+        "owenlamont/ryl",
+        "peter-evans/create-pull-request",
+        "pipx:copier",
+        "pipx:pytest",
+        "pipx:zensical",
+        "PublishCodeCoverageResults",
+        "PublishTestResults",
+        "pypa/gh-action-pypi-publish",
+        "pytest",
+        "pytest-cov",
+        "pytest-github-actions-annotate-failures",
+        "pytest-xdist",
+        "python",
+        "python/cpython",
+        "pyyaml",
+        "renovate",
+        "ruff",
+        "rumdl",
+        "rvben/rumdl",
+        "shellcheck",
+        "squidfunk/mike",
+        "tombi-toml/tombi",
+        "ty",
+        "unraid/apprise-go",
+        "uv",
+        "uv_build",
+        "zensical"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Leave git-sourced pipx tools to their custom manager, whose loose versioning can compare fork tags",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["/^pipx:git\\+/"],
+      "enabled": false
+    },
+    {
+      "description": "Group zensical's tool pin with its pin in mike's with list, so mike reads zensical.toml with the zensical that builds it",
+      "matchPackageNames": [
+        "pipx:zensical",
+        "zensical"
+      ],
+      "groupName": "zensical"
+    },
+    {
+      "description": "Group GitHub Actions' minor, patch, and digest updates into one PR. The action depType leaves out mise-action's version input, which Renovate reads as jdx/mise and updates with mise's other pins",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "commitMessageExtra": "",
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Group the linters' minor and patch updates into one PR: a tool pin change runs every prek hook in PR Validation, so one passing run covers them all",
+      "matchPackageNames": [
+        "aqua:crate-ci/typos",
+        "aqua:j178/prek",
+        "aqua:jdx/arbitre",
+        "aqua:owenlamont/ryl",
+        "aqua:tombi-toml/tombi",
+        "astral-sh/ruff",
+        "committed",
+        "crate-ci/committed",
+        "crate-ci/typos",
+        "j178/prek",
+        "jdx/arbitre",
+        "koalaman/shellcheck",
+        "lychee",
+        "lycheeverse/lychee",
+        "owenlamont/ryl",
+        "ruff",
+        "rumdl",
+        "rvben/rumdl",
+        "shellcheck",
+        "tombi-toml/tombi",
+        "ty"
+      ],
+      "matchUpdateTypes": ["minor", "patch"],
+      "commitMessageExtra": "",
+      "groupName": "linters"
+    },
+    {
+      "description": "Never flag jinja2 or its extensions as abandoned: they are mature, so a year without a release is normal for them",
+      "matchPackageNames": [
+        "jinja2-shell-extension"
+      ],
+      "abandonmentThreshold": null
+    },
+    {
+      "description": "Skip each Python minor's first release (x.y.0) for the mise tool pin, since packages with compiled extensions often lack wheels for it, and keep that pin in its own PR",
+      "matchFileNames": [
+        "mise.toml"
+      ],
+      "matchPackageNames": [
+        "python",
+        "python/cpython"
+      ],
+      "allowedVersions": "!/^\\d+\\.\\d+\\.0$/",
+      "groupName": "Python (mise tool pin)",
+      "groupSlug": "mise-python"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "Manager for git-sourced pipx tools; loose versioning, since a fork tag like 2.2.0+zensical-0.1.0 keeps its real version in build metadata, which semver ignores",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)mise(\\.\\w+)*\\.toml$/"
+      ],
+      "matchStrings": [
+        "\\[tools\\.\"pipx:git\\+https://github\\.com/(?<packageName>[^/]+/[^\"]+)\\.git\"\\]\\s+version = \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "loose"
+    },
+    {
+      "description": "Manager for pipx tools' extra packages, pinned in their with and expose lists: the first pattern finds each list, the second each name==version in it",
+      "customType": "regex",
+      "datasourceTemplate": "pypi",
+      "managerFilePatterns": [
+        "/mise\\..*toml/"
+      ],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": [
+        "(?:with|expose) = \\[(?:[^\\]\"]|\"[^\"]*\")*\\]",
+        "\"(?<depName>[A-Za-z0-9_.-]+)(?:\\[[^\\]]*\\])?==(?<currentValue>[^\"\\s{]+)\""
+      ],
+      "versioningTemplate": "pep440"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "projectName": "python-template-integration-test-python-1798753679",
+  "projectOwner": "postmodern-templates",
+  "contributors": [
+    {
+      "login": "natescherer",
+      "name": "Nate Scherer",
+      "avatar_url": "https://avatars.githubusercontent.com/natescherer?v=4",
+      "profile": "https://github.com/natescherer",
+      "contributions": [
+        "code",
+        "maintenance",
+        "doc",
+        "infra",
+        "test"
+      ]
+    }
+  ]
+}

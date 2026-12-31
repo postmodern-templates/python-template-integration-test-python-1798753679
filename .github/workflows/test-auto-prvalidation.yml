@@ -1,0 +1,212 @@
+name: "Test (Auto): PR Validation"
+
+on:
+  pull_request:
+    # Explicit; the implicit default (opened, synchronize, reopened) omits `edited`,
+    # so a title-only edit wouldn't otherwise re-run the PR-title check below.
+    types: [opened, edited, synchronize, reopened]
+  # Maint (Auto): Relock mise on Renovate Branches starts a run on the commit it pushes,
+  # which, as a GITHUB_TOKEN push, starts no pull_request run. On a dispatched run,
+  # github.ref_name is the branch and the default branch stands in for the PR's base.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          version: 2026.12.15 # jdx/mise
+      # Skips Renovate and Dependabot PRs, as committed.toml's ignore_author_re does for
+      # their commits: a long package name can push their titles past subject_length.
+      - name: Check PR Title is a Conventional Commit
+        if: "github.event_name == 'pull_request' && !startsWith(github.head_ref, 'renovate/') && !startsWith(github.head_ref, 'dependabot/')"
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: echo "$PR_TITLE" | mise x -- committed --config .config/committed.toml --commit-file -
+      - name: Run Prek Tests
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch origin "$BASE_REF"
+          CHANGED_FILES=$(git diff --name-only "origin/$BASE_REF...HEAD")
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "No changed files detected; skipping prek."
+          elif grep -qE '^(mise(\.[^/]+)?\.toml|\.config/)' <<< "$CHANGED_FILES"; then
+            # A tool pin or a tool's config changed, which can change the verdict on
+            # files this PR doesn't touch.
+            echo "A mise config or .config/ file changed; running prek on every file."
+            if grep -qx '.config/lychee.toml' <<< "$CHANGED_FILES" \
+              || grep -qE '^[-+].*lychee' < <(git diff -U0 "origin/$BASE_REF...HEAD" -- 'mise*.toml'); then
+              mise x -- prek run -c .config/prek.toml --all-files
+            else
+              # Only a lychee pin or lychee's config changes its verdict on files this PR
+              # doesn't touch, and checking every link fails the PR whenever any linked
+              # host is down. Monthly Maintenance checks every link.
+              echo "Checking links only in the files this PR changes."
+              mapfile -t FILES <<< "$CHANGED_FILES"
+              STATUS=0
+              SKIP=lychee mise x -- prek run -c .config/prek.toml --all-files || STATUS=$?
+              mise x -- prek run -c .config/prek.toml lychee --files "${FILES[@]}" || STATUS=$?
+              exit "$STATUS"
+            fi
+          else
+            echo "$CHANGED_FILES"
+            mapfile -t FILES <<< "$CHANGED_FILES"
+            mise x -- prek run -c .config/prek.toml --files "${FILES[@]}"
+          fi
+      # Applying the file needs admin access, which GITHUB_TOKEN can't have, so this
+      # reminds whoever merges the PR to apply it.
+      - name: Remind to Apply Repo Settings
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+        run: |
+          if ! git diff --quiet "origin/$BASE_REF...HEAD" -- .github/settings.yml; then
+            echo "::warning file=.github/settings.yml::After merging, run 'mise run sync-repo-settings' to apply this file to GitHub."
+          fi
+      # Prek type-checks only when a PR changes Python files; a dependency bump in
+      # pyproject.toml can break the types too.
+      - name: Type Check
+        shell: bash
+        run: mise run type-check
+      # On mise's Python, whose coverage.xml is the one published. The python-tests jobs
+      # cover every other maintained Python.
+      - name: Run Tests
+        shell: bash
+        run: mise run test
+
+  # Lists the Python versions pyproject.toml's classifiers name, less mise's, which the
+  # tests job covers. Monthly Maintenance keeps the classifiers to the versions
+  # python.org maintains.
+  python-versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
+      free_threaded: ${{ steps.free-threaded.outputs.free_threaded }}
+      free_threaded_required: ${{ steps.free-threaded.outputs.free_threaded_required }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          version: 2026.12.15 # jdx/mise
+      - name: List Python Versions to Test
+        id: versions
+        shell: bash
+        run: mise x -- python scripts/python_versions.py --exclude-running --format github
+      # Empty without a Free Threading classifier in pyproject.toml.
+      - name: List Free-Threaded Versions to Test
+        id: free-threaded
+        shell: bash
+        run: mise x -- python scripts/python_versions.py --free-threaded --format github
+
+  python-tests:
+    needs: python-versions
+    if: needs.python-versions.outputs.versions != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.python-versions.outputs.versions) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          version: 2026.12.15 # jdx/mise
+      # --managed-python lets uv download this Python, since mise pins only its own.
+      - name: Run Tests
+        shell: bash
+        env:
+          PYTHON: ${{ matrix.python }}
+        run: mise x -- uv run --locked --managed-python --python "$PYTHON" pytest
+
+  # Branch protection requires this job, since the matrix's checks are named for
+  # versions that come and go. A skipped python-tests means only mise's Python is
+  # maintained, which the tests job covers. It also gathers lowest-dependencies and
+  # free-threaded-tests. Free-threaded failures count only from the Free Threading
+  # classifier's 3 - Stable up; below that, they show as a warning.
+  python-tests-passed:
+    needs: [python-versions, python-tests, lowest-dependencies, free-threaded-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Every Python Version Passed
+        shell: bash
+        env:
+          VERSIONS: ${{ needs.python-versions.result }}
+          TESTS: ${{ needs.python-tests.result }}
+          LOWEST: ${{ needs.lowest-dependencies.result }}
+          FREE_THREADED: ${{ needs.free-threaded-tests.result }}
+          FREE_THREADED_REQUIRED: ${{ needs.python-versions.outputs.free_threaded_required }}
+        run: |
+          if [ "$VERSIONS" != success ] || { [ "$TESTS" != success ] && [ "$TESTS" != skipped ]; }; then
+            echo "::error::Listing Python versions: $VERSIONS; testing them: $TESTS."
+            exit 1
+          fi
+          if [ "$LOWEST" != success ]; then
+            echo "::error::Testing the lowest dependency versions: $LOWEST. Raise the lower bound that fails in pyproject.toml."
+            exit 1
+          fi
+          if [ "$FREE_THREADED" != success ] && [ "$FREE_THREADED" != skipped ]; then
+            if [ "$FREE_THREADED_REQUIRED" = true ]; then
+              echo "::error::Testing free-threaded Python: $FREE_THREADED."
+              exit 1
+            fi
+            echo "::warning::Testing free-threaded Python: $FREE_THREADED. Below the Free Threading classifier's 3 - Stable, this doesn't block a merge."
+          fi
+
+  # Tests the oldest listed Python with each direct dependency at the lowest version
+  # pyproject.toml allows, which uv.lock's newest versions would hide. A failure means
+  # the code has outgrown a lower bound; raise it in pyproject.toml.
+  lowest-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          version: 2026.12.15 # jdx/mise
+      - name: Run Tests at the Lowest Dependency Versions
+        shell: bash
+        run: mise run test-lowest
+
+  # With a Free Threading classifier in pyproject.toml, tests each listed version from
+  # 3.14 up on its free-threaded build, with the GIL kept off, so an extension that
+  # doesn't declare support can't quietly turn it back on.
+  free-threaded-tests:
+    needs: python-versions
+    if: needs.python-versions.outputs.free_threaded != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.python-versions.outputs.free_threaded) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+        with:
+          version: 2026.12.15 # jdx/mise
+      - name: Run Tests
+        shell: bash
+        env:
+          PYTHON: ${{ matrix.python }}
+          PYTHON_GIL: "0"
+        run: mise x -- uv run --locked --managed-python --python "$PYTHON" pytest
